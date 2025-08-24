@@ -2,13 +2,13 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import { runMigrations } from './lib/db.js';
+import { runMigrations } from './lib/db';
 
 // Import routes
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
-import demandRoutes from './routes/demands.js';
-import workRoutes from './routes/work.js';
+import demandRoutes from './routes/demands';
+import workRoutes from './routes/work';
 import pcRoutes from './routes/pcs.js';
 
 export async function registerRoutes(app: Express): Promise<Server> {

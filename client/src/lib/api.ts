@@ -55,6 +55,7 @@ export const api = {
   // Work
   getCurrentWork: () => apiRequest<DemandWithDetails[]>('GET', '/work/current'),
   fixDemand: (id: string) => apiRequest<DemandWithDetails>('PATCH', `/work/${id}/fix`),
+  approveDemand: (id: string) => apiRequest<DemandWithDetails>('PATCH', `/demands/${id}/approve`),
   
   // PCs
   createPC: (pc: { id: string; name: string; details?: string; assigned_user_id: string }) => 

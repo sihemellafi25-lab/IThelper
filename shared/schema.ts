@@ -4,7 +4,7 @@ export interface User {
   name: string;
   email: string;
   password_hash: string;
-  role: 'user' | 'admin' | 'tech';
+  role: 'user' | 'agent' | 'tech' | 'admin';
   phone?: string;
   avatar_url?: string;
   created_at: string;
@@ -15,7 +15,7 @@ export interface InsertUser {
   name: string;
   email: string;
   password_hash: string;
-  role: 'user' | 'admin' | 'tech';
+  role: 'user' | 'agent' | 'tech' | 'admin';
   phone?: string;
   avatar_url?: string;
 }
@@ -39,7 +39,7 @@ export interface Demand {
   id: string;
   user_id: string;
   description: string;
-  status: 'new' | 'assigned' | 'fixed';
+  status: 'new' | 'assigned' | 'in_progress' | 'completed' | 'approved' | 'fixed';
   assigned_tech_id?: string;
   created_at: string;
   updated_at: string;
@@ -48,7 +48,7 @@ export interface Demand {
 export interface InsertDemand {
   user_id: string;
   description: string;
-  status?: 'new' | 'assigned' | 'fixed';
+  status?: 'new' | 'assigned' | 'in_progress' | 'completed' | 'approved' | 'fixed';
   assigned_tech_id?: string;
 }
 

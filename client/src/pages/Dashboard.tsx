@@ -27,7 +27,7 @@ export default function Dashboard() {
   const { data: myDemands, refetch: refetchMyDemands } = useQuery({
     queryKey: ['/api/demands/mine'],
     queryFn: () => api.getMyDemands(),
-    enabled: hasRole(user, ['user', 'tech'])
+    enabled: hasRole(user, ['agent'])
   });
 
   const { data: technicians } = useQuery({
@@ -35,7 +35,7 @@ export default function Dashboard() {
     queryFn: () => api.getTechnicians(),
   });
 
-  const displayDemands = hasRole(user, ['admin']) ? demands : myDemands;
+  const displayDemands = hasRole(user, ['admin']) ? demands : (hasRole(user, ['agent']) ? myDemands : []);
 
   const statusCounts = {
     new: displayDemands?.filter((d: any) => d.status === 'new').length || 0,
@@ -77,17 +77,26 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="ml-64">
+    <div className="ml-64 bg-gray-50 dark:bg-gray-900 min-h-screen">
       {/* Header */}
-      <header className="bg-white shadow-sm border-b border-slate-200">
+      <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-slate-200 dark:border-gray-700">
         <div className="px-6 py-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-2xl font-bold text-slate-800">Dashboard</h2>
-              <p className="text-sm text-slate-600 mt-1">Vue d'ensemble des demandes et activités</p>
+              <h2 className="text-2xl font-bold text-slate-800 dark:text-white">Dashboard</h2>
+              <p className="text-sm text-slate-600 dark:text-gray-400 mt-1">
+                {hasRole(user, ['admin']) ? 
+                  'Vue d\'ensemble de toutes les demandes' : 
+                  hasRole(user, ['agent']) ? 
+                  'Vos demandes d\'assistance' :
+                  hasRole(user, ['tech']) ?
+                  'Aperçu de votre travail' :
+                  'Vue d\'ensemble des demandes et activités'
+                }
+              </p>
             </div>
             <div className="flex items-center space-x-4">
-              <button className="relative p-2 text-slate-400 hover:text-slate-600 transition-colors">
+              <button className="relative p-2 text-slate-400 dark:text-gray-400 hover:text-slate-600 dark:hover:text-white transition-colors">
                 <i className="fas fa-bell text-lg"></i>
                 <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
                   {statusCounts.new}
@@ -101,60 +110,60 @@ export default function Dashboard() {
       <main className="p-6">
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card>
+          <Card className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-slate-600">Nouvelles Demandes</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2" data-testid="stat-new-demands">
+                  <p className="text-sm font-medium text-slate-600 dark:text-gray-400">Nouvelles Demandes</p>
+                  <p className="text-3xl font-bold text-slate-800 dark:text-white mt-2" data-testid="stat-new-demands">
                     {statusCounts.new}
                   </p>
                 </div>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
-                  <i className="fas fa-exclamation-circle text-red-600 text-xl"></i>
+                <div className="w-12 h-12 bg-red-100 dark:bg-red-900/20 rounded-lg flex items-center justify-center">
+                  <i className="fas fa-exclamation-circle text-red-600 dark:text-red-400 text-xl"></i>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-slate-600">En Cours</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2" data-testid="stat-assigned-demands">
+                  <p className="text-sm font-medium text-slate-600 dark:text-gray-400">En Cours</p>
+                  <p className="text-3xl font-bold text-slate-800 dark:text-white mt-2" data-testid="stat-assigned-demands">
                     {statusCounts.assigned}
                   </p>
                 </div>
-                <div className="w-12 h-12 bg-amber-100 rounded-lg flex items-center justify-center">
-                  <i className="fas fa-clock text-amber-600 text-xl"></i>
+                <div className="w-12 h-12 bg-amber-100 dark:bg-amber-900/20 rounded-lg flex items-center justify-center">
+                  <i className="fas fa-clock text-amber-600 dark:text-amber-400 text-xl"></i>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-slate-600">Résolues</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2" data-testid="stat-fixed-demands">
+                  <p className="text-sm font-medium text-slate-600 dark:text-gray-400">Résolues</p>
+                  <p className="text-3xl font-bold text-slate-800 dark:text-white mt-2" data-testid="stat-fixed-demands">
                     {statusCounts.fixed}
                   </p>
                 </div>
-                <div className="w-12 h-12 bg-emerald-100 rounded-lg flex items-center justify-center">
-                  <i className="fas fa-check-circle text-emerald-600 text-xl"></i>
+                <div className="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/20 rounded-lg flex items-center justify-center">
+                  <i className="fas fa-check-circle text-emerald-600 dark:text-emerald-400 text-xl"></i>
                 </div>
               </div>
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700">
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-slate-600">Total</p>
-                  <p className="text-3xl font-bold text-slate-800 mt-2" data-testid="stat-total-demands">
+                  <p className="text-sm font-medium text-slate-600 dark:text-gray-400">Total</p>
+                  <p className="text-3xl font-bold text-slate-800 dark:text-white mt-2" data-testid="stat-total-demands">
                     {displayDemands?.length || 0}
                   </p>
                 </div>

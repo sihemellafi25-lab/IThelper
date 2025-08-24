@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('user','admin','tech')),
+  role TEXT NOT NULL CHECK (role IN ('user','agent','tech','admin')),
   phone TEXT,
   avatar_url TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS demands (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   description TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('new','assigned','fixed')) DEFAULT 'new',
+  status TEXT NOT NULL CHECK (status IN ('new','assigned','in_progress','completed','approved','fixed')) DEFAULT 'new',
   assigned_tech_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),

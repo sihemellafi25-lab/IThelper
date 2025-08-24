@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import NavBar from "@/components/NavBar";
 import Protected from "@/components/Protected";
 import RoleGate from "@/components/RoleGate";
@@ -16,6 +17,7 @@ import Demand from "@/pages/Demand";
 import Fiche from "@/pages/Fiche";
 import CurrentWork from "@/pages/CurrentWork";
 import PCs from "@/pages/PCs";
+import Approbation from "@/pages/Approbation";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -41,27 +43,39 @@ function Router() {
       
       <Route path="/demande">
         <Protected>
-          <NavBar />
-          <Demand />
+          <RoleGate allowed={["agent"]}>
+            <NavBar />
+            <Demand />
+          </RoleGate>
         </Protected>
       </Route>
       
       {/* Admin only routes */}
       <Route path="/fiche">
         <Protected>
-          <RoleGate allowed={["admin"]}>
+          <RoleGate allowed={["agent"]}>
             <NavBar />
             <Fiche />
           </RoleGate>
         </Protected>
       </Route>
       
-      {/* Tech and Admin routes */}
+      {/* Tech only routes */}
       <Route path="/work">
         <Protected>
-          <RoleGate allowed={["tech", "admin"]}>
+          <RoleGate allowed={["tech"]}>
             <NavBar />
             <CurrentWork />
+          </RoleGate>
+        </Protected>
+      </Route>
+      
+      {/* Admin approval route */}
+      <Route path="/approbation">
+        <Protected>
+          <RoleGate allowed={["admin"]}>
+            <NavBar />
+            <Approbation />
           </RoleGate>
         </Protected>
       </Route>
@@ -85,12 +99,14 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Router />
+          </TooltipProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }
