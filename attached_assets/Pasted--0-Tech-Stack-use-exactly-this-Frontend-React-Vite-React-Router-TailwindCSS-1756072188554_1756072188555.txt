@@ -1,0 +1,509 @@
+
+
+## 0) Tech Stack (use exactly this)
+
+* **Frontend:** React + Vite + React Router + TailwindCSS + shadcn/ui
+* **Backend:** Node.js + Express
+* **Auth:** JSON Web Tokens (JWT), httpOnly cookies, bcrypt for hashing
+* **DB:** SQLite (file‑based, persisted in the repo)
+* **ORM/DB Layer:** better-sqlite3 (simple + fast) with SQL migration scripts
+* **Deployment target:** Replit (single Repl: both API and client served by Express in production)
+
+**Why this stack?** It’s fast to generate on Replit, requires no external services, supports roles, and is easy to maintain.
+
+---
+
+## 1) Project Structure (single repo / single Repl)
+
+```
+/ (root)
+├─ server/
+│  ├─ db/
+│  │  ├─ migrations/
+│  │  │  ├─ 001_init.sql
+│  │  │  └─ 002_seed.sql
+│  │  └─ database.sqlite  (generated at runtime)
+│  ├─ auth/
+│  │  ├─ jwt.js
+│  │  └─ requireRole.js
+│  ├─ routes/
+│  │  ├─ auth.js
+│  │  ├─ users.js
+│  │  ├─ demands.js
+│  │  ├─ work.js
+│  │  └─ pcs.js
+│  ├─ lib/db.js
+│  ├─ app.js
+│  └─ server.js
+├─ client/
+│  ├─ index.html
+│  ├─ src/
+│  │  ├─ main.jsx
+│  │  ├─ App.jsx
+│  │  ├─ lib/api.js
+│  │  ├─ lib/auth.js
+│  │  ├─ components/
+│  │  │  ├─ NavBar.jsx
+│  │  │  ├─ Protected.jsx
+│  │  │  └─ RoleGate.jsx
+│  │  ├─ pages/
+│  │  │  ├─ Login.jsx
+│  │  │  ├─ Profile.jsx        // "Profil"
+│  │  │  ├─ Demand.jsx         // "Demande"
+│  │  │  ├─ Fiche.jsx          // "Fiche de Panne"
+│  │  │  ├─ CurrentWork.jsx    // "Travaux en cours"
+│  │  │  └─ PCs.jsx            // "PC"
+│  ├─ tailwind.css
+│  └─ vite.config.js
+├─ .env
+├─ package.json
+└─ README.md
+```
+
+---
+
+## 2) Environment Variables
+
+Create a **.env** file at the project root with:
+
+```
+JWT_SECRET=change_me_to_a_long_random_string
+PORT=3000
+NODE_ENV=development
+```
+
+> *Replit tip:* Add **JWT\_SECRET** in the Secrets tab as well.
+
+---
+
+## 3) Database Schema & Migrations
+
+Create **server/db/migrations/001\_init.sql**:
+
+```sql
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('user','admin','tech')),
+  phone TEXT,
+  avatar_url TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS pcs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  details TEXT,
+  added_at TEXT NOT NULL DEFAULT (datetime('now')),
+  assigned_user_id TEXT NOT NULL,
+  FOREIGN KEY (assigned_user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS demands (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  description TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('new','assigned','fixed')) DEFAULT 'new',
+  assigned_tech_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (assigned_tech_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_demands_user ON demands(user_id);
+CREATE INDEX IF NOT EXISTS idx_demands_assigned ON demands(assigned_tech_id);
+```
+
+Create **server/db/migrations/002\_seed.sql** (seed technicians + admin demo):
+
+```sql
+-- Insert base accounts (passwords will be set via backend seed logic if needed)
+-- For simplicity, we insert minimal records; backend will upsert with hashed passwords.
+INSERT OR IGNORE INTO users (id, name, email, password_hash, role, phone)
+VALUES
+  ('admin-1', 'Administrator', 'admin@bolt.local', 'TO_BE_HASHED', 'admin', '+1-555-0000'),
+  ('tech-morad', 'Morad', 'morad@bolt.local', 'TO_BE_HASHED', 'tech', NULL),
+  ('tech-soussi', 'Soussi', 'soussi@bolt.local', 'TO_BE_HASHED', 'tech', NULL),
+  ('tech-hamdi', 'Hamdi', 'hamdi@bolt.local', 'TO_BE_HASHED', 'tech', NULL);
+```
+
+---
+
+## 4) Backend — Database Helper (server/lib/db.js)
+
+* Use **better-sqlite3** to open/create `server/db/database.sqlite`.
+* On startup, run all SQL files in `server/db/migrations` in order.
+* Provide helper functions to query/execute.
+
+*Pseudocode (Builder must implement):*
+
+```js
+import Database from 'better-sqlite3';
+import fs from 'fs';
+import path from 'path';
+
+const dbPath = path.join(process.cwd(), 'server', 'db', 'database.sqlite');
+export const db = new Database(dbPath);
+
+export function runMigrations(){
+  const migDir = path.join(process.cwd(), 'server', 'db', 'migrations');
+  const files = fs.readdirSync(migDir).sort();
+  for (const f of files){
+    const sql = fs.readFileSync(path.join(migDir, f), 'utf8');
+    db.exec(sql);
+  }
+}
+```
+
+> After migrations, the server should replace `TO_BE_HASHED` with real bcrypt hashes for the seeded users (default password: `password123`).
+
+---
+
+## 5) Backend — Auth Utilities
+
+**server/auth/jwt.js**
+
+* Functions: `sign(user)`, `verify(token)`, `authMiddleware` (reads httpOnly cookie `token`, attaches `req.user`).
+
+**server/auth/requireRole.js**
+
+* Export `requireRole(...allowed)` middleware: if `req.user.role` not in allowed → 403.
+
+---
+
+## 6) Backend — Express App
+
+**server/app.js**
+
+* Setup CORS (for dev), cookie-parser, JSON, and static serving of `/client/dist` in production.
+* Mount routes under `/api`.
+
+**server/server.js**
+
+* Import `runMigrations()` then start server on `process.env.PORT`.
+
+---
+
+## 7) Backend — Routes
+
+### 7.1 Auth (`server/routes/auth.js`)
+
+* `POST /api/auth/register` → {name, email, password} creates role `user` by default. Returns user + sets httpOnly cookie token.
+* `POST /api/auth/login` → {email, password} verifies, sets cookie.
+* `POST /api/auth/logout` → clears cookie.
+* `GET /api/auth/me` → returns current user (id, name, email, role, phone, avatar\_url).
+
+### 7.2 Users (`server/routes/users.js`)
+
+* `GET /api/users/:id` (self or admin) → profile.
+* `PUT /api/users/:id` (self or admin) → editable fields: `phone`, `avatar_url`, `name`.
+* `GET /api/technicians` (any authenticated) → returns list of techs (Morad, Soussi, Hamdi) + their IDs.
+
+### 7.3 Demands (`server/routes/demands.js`)
+
+* **User**
+
+  * `POST /api/demands` → create new demand `{ description }` (user\_id from token). Required fields: **User ID (implicit)**, **Problem description**.
+  * `GET /api/demands/mine` → list current user’s demands with status.
+* **Admin**
+
+  * `GET /api/demands` → list all demands.
+  * `PATCH /api/demands/:id/assign` → body `{ tech_id }` sets `status='assigned'`, `assigned_tech_id=tech_id`.
+
+### 7.4 Current Work (`server/routes/work.js`)
+
+* `GET /api/work/current` (auth) → returns all demands with `status='assigned'` including assigned tech.
+* `PATCH /api/work/:id/fix` (allowed: assigned tech or admin) → marks `status='fixed'`, sets `updated_at=datetime('now')`.
+
+### 7.5 PCs (`server/routes/pcs.js`)
+
+* `POST /api/pcs` (admin) → create PC `{ id, name, details, assigned_user_id }` (Date stored automatically).
+* `GET /api/pcs/search` (auth) → query by `id` or `name` with `q` parameter (smart: exact id match OR name LIKE `%q%`).
+* `GET /api/pcs/:id` (auth) → fetch one.
+
+> All routes must check `req.user` (auth) except `register` and `login`.
+
+---
+
+## 8) Access Control (exact rules)
+
+* **user**: can login/register, view/edit own profile, create demands, view own demands, view technicians list, search PCs, view PC by id.
+* **tech**: same as user **plus** can view `GET /api/work/current` and **fix** assigned demands.
+* **admin**: full access; can list all demands, assign techs, create PCs.
+
+Implement using `requireRole('admin')` where appropriate, or by checking ownership (self vs. others) in controllers.
+
+---
+
+## 9) Frontend — Routing
+
+Use React Router with these routes:
+
+* `/login` — public (redirect to `/demande` if already logged in)
+* `/profile` — authenticated
+* `/demande` — authenticated
+* `/fiche` — **admin** only
+* `/work` — **tech** and **admin**
+* `/pc` — **admin** only
+
+Wrap protected pages with `<Protected/>` and role-limited pages with `<RoleGate allowed={["admin"]}>...</RoleGate>` etc.
+
+---
+
+## 10) Frontend — Pages & UI Requirements
+
+Use **shadcn/ui** for inputs, tables, toasts, buttons, dialogs. Use Tailwind for layout.
+
+### 10.1 Login
+
+* Email, Password fields.
+* On success, store minimal session (from `/api/auth/me`) in context; navigate to `/demande`.
+
+### 10.2 Profile ("Profil")
+
+* Show: avatar, name, email, phone, role (badge), created\_at.
+* Edit fields: **avatar\_url**, **phone**, **name** ( PUT `/api/users/:id` ).
+* Save button with success toast.
+
+### 10.3 Demande
+
+* **Form**: textarea *Problem description* (required). Submit → `POST /api/demands`.
+* **My previous demands**: table with columns: *ID*, *Description*, *Status* (Pill: New/Assigned/Fixed), *Assigned To*, *Created At*.
+
+### 10.4 Fiche de Panne (Admin)
+
+* **Table of all demands** (filter by status New/Assigned/Fixed).
+* **Assign Drawer/Dialog**: select technician (Morad/Soussi/Hamdi) → calls `PATCH /api/demands/:id/assign`.
+* Status pills and last updated.
+
+### 10.5 Current Work
+
+* **List assigned demands** (status=Assigned) grouped by technician.
+* If logged‑in user is a **tech** and a demand is assigned to them → show **“Mark Fixed”** button → `PATCH /api/work/:id/fix`.
+
+### 10.6 PC Page (Admin)
+
+* **Create PC** form: fields **ID (text)**, **Name**, **Details**, **Assigned User (select)**.
+* On submit → `POST /api/pcs`.
+* **Search** box (debounced): calls `/api/pcs/search?q=...` shows results (ID, Name, Assigned User, Added At).
+
+---
+
+## 11) Frontend — Components
+
+* **NavBar**: left brand, right menu (Profile, Demande, Fiche, Work, PC, Logout). Hide links based on role.
+* **Protected**: fetch `/api/auth/me`; if 401 → redirect `/login`.
+* **RoleGate**: read user.role; if not allowed, show 403 message page.
+
+---
+
+## 12) API Contract (examples)
+
+### Auth
+
+**POST /api/auth/register**
+
+```json
+{ "name":"Nada", "email":"nada@example.com", "password":"secret123" }
+```
+
+**200** → Set-Cookie token; body:
+
+```json
+{ "id":"usr_123", "name":"Nada", "email":"nada@example.com", "role":"user" }
+```
+
+**POST /api/auth/login**
+
+```json
+{ "email":"admin@bolt.local", "password":"password123" }
+```
+
+**GET /api/auth/me** → current user object.
+
+### Demands
+
+**POST /api/demands**
+
+```json
+{ "description":"PC won’t boot after update" }
+```
+
+**PATCH /api/demands/\:id/assign** (admin)
+
+```json
+{ "tech_id":"tech-morad" }
+```
+
+**PATCH /api/work/\:id/fix** (assigned tech or admin) → 200 with updated demand.
+
+### PCs
+
+**POST /api/pcs** (admin)
+
+```json
+{ "id":"PC-001", "name":"Dell OptiPlex 7050", "details":"i5/8GB/256GB", "assigned_user_id":"usr_123" }
+```
+
+**GET /api/pcs/search?q=optiplex** → array of PCs.
+
+---
+
+## 13) Seeding & First Login
+
+* On first boot, server should hash seed users’ passwords to `password123` if it finds `TO_BE_HASHED`.
+* Accounts created by 002\_seed.sql:
+
+  * **[admin@bolt.local](mailto:admin@bolt.local)** / `password123` (role: admin)
+  * **[morad@bolt.local](mailto:morad@bolt.local)** / `password123` (role: tech)
+  * **[soussi@bolt.local](mailto:soussi@bolt.local)** / `password123` (role: tech)
+  * **[hamdi@bolt.local](mailto:hamdi@bolt.local)** / `password123` (role: tech)
+
+---
+
+## 14) Security & Validation
+
+* Store JWT in **httpOnly, secure (in prod)** cookie named `token`.
+* Passwords: **bcrypt** with 10+ rounds.
+* Validate inputs server‑side (non‑empty description, valid email, unique emails, PC id unique, etc.).
+* Enforce role checks on each sensitive route.
+
+---
+
+## 15) Build & Run Scripts (package.json)
+
+* `dev`: concurrently run React dev server and API with proxy.
+* `build`: build client with Vite, then serve `client/dist` statically from Express in prod.
+* `start`: Node runs the server (which serves built client).
+
+*Example scripts (builder implement exactly):*
+
+```json
+{
+  "scripts": {
+    "postinstall": "cd client && npm i && cd .. && npm i",
+    "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node server/server.js",
+    "dev:client": "cd client && vite",
+    "build": "cd client && vite build",
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.0",
+    "bcrypt": "^5.1.1",
+    "cookie-parser": "^1.4.6",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.1",
+    "vite": "^5.4.0"
+  }
+}
+```
+
+> Builder: also add React + Tailwind + shadcn/ui packages in `client/package.json` (react, react-dom, react-router-dom, class-variance-authority, tailwindcss, postcss, autoprefixer, lucide-react, @radix-ui/react-\* etc.). Configure Tailwind normally.
+
+---
+
+## 16) Replit‑Specific Setup
+
+1. Create a **Node.js** Repl.
+2. Paste the full project structure and files.
+3. Add **JWT\_SECRET** in the Secrets panel.
+4. Run `npm install` at root (postinstall will install client deps too).
+5. Run `npm run build` then `npm start`.
+6. Open the webview; login as **[admin@bolt.local](mailto:admin@bolt.local) / password123**.
+
+---
+
+## 17) Minimal Controller Logic (requirements the Builder must implement)
+
+* **Register**: generate `id` like `usr_${nanoid}`; hash password; insert; sign JWT; set cookie; return user (no password).
+* **Login**: find by email; compare password; set cookie; return user.
+* **Me**: decode cookie; fetch fresh user; return.
+* **Update Profile**: only self or admin.
+* **Create Demand**: use `req.user.id` as `user_id` + description.
+* **List My Demands**: filter by `user_id`.
+* **List All Demands (admin)**: all rows, join tech name if assigned.
+* **Assign**: admin sets `assigned_tech_id`, status → `assigned`.
+* **Fix**: assigned tech (or admin) sets status → `fixed`.
+* **Create PC**: admin only, require unique `id` and valid `assigned_user_id`.
+* **Search PCs**: if `q` exactly equals an existing `id` → return that first; else name LIKE.
+
+---
+
+## 18) Frontend UX Details (exact)
+
+* Use a clean top nav with role‑aware links.
+* Tables: responsive, sticky header on desktop.
+* Status Pills: `New` (gray), `Assigned` (amber), `Fixed` (green).
+* Success/Failure toasts on all mutations.
+* Confirm dialog when marking Fixed.
+* Profile avatar: show image if `avatar_url` or initials badge otherwise.
+
+---
+
+## 19) Testing (quick cURL)
+
+```
+# Register user
+curl -i -c cookies.txt -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Nada","email":"nada@example.com","password":"secret123"}' \
+  https://<your-repl-url>/api/auth/register
+
+# Login admin
+curl -i -c cookies.txt -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@bolt.local","password":"password123"}' \
+  https://<your-repl-url>/api/auth/login
+
+# Create demand (as user)
+curl -i -c cookies.txt -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{"description":"Blue screen on boot"}' \
+  https://<your-repl-url>/api/demands
+
+# Assign (as admin)
+curl -i -c cookies.txt -b cookies.txt \
+  -X PATCH -H "Content-Type: application/json" \
+  -d '{"tech_id":"tech-morad"}' \
+  https://<your-repl-url>/api/demands/<DEMAND_ID>/assign
+
+# Mark fixed (as tech)
+curl -i -c cookies.txt -b cookies.txt \
+  -X PATCH https://<your-repl-url>/api/work/<DEMAND_ID>/fix
+```
+
+---
+
+## 20) Done = Acceptance Checklist
+
+* [ ] Auth works with httpOnly cookie; `/api/auth/me` returns user.
+* [ ] Roles enforced: user/admin/tech.
+* [ ] Profile page updates `phone`, `avatar_url`, `name`.
+* [ ] Demande page creates demand + lists previous with statuses.
+* [ ] Fiche page lists all demands and allows assigning Morad/Soussi/Hamdi.
+* [ ] Current Work page shows assigned demands; tech can mark Fixed.
+* [ ] PC page allows creating PCs (assign to user) and searching by ID/Name.
+* [ ] Build serves React app from Express in production.
+
+---
+
+## 21) Nice‑to‑Have (optional if time allows)
+
+* Pagination for tables
+* Notes/attachments on demands
+* Email notifications on assignment (stub only)
+* Avatar upload (S3 or base64 to keep simple)
+
+---
+
+**That’s it.** Follow this exactly so the resulting Repl is functional end‑to‑end.
